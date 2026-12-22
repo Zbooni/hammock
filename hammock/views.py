@@ -1,10 +1,11 @@
 """Custom APIView base classes."""
 
 from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils.decorators import method_decorator
 
-from rest_framework import views
+from rest_framework import exceptions, views
 
 
 class NonModelAPIView(views.APIView):
@@ -17,6 +18,24 @@ class NonModelAPIView(views.APIView):
     """
 
     pagination_class = None
+
+    def handle_exception(self, exc):
+        """Respond with 400 Bad Request to Django `ValidationError`s.
+
+        `APIView` only handles Django REST framework's own exceptions, so a
+        `django.core.exceptions.ValidationError` (e.g. raised by a model's
+        `full_clean()`) would otherwise result in a 500 server error.  It is
+        converted here to the framework's `ValidationError` so it is
+        rendered as a 400 response with the validation errors as content.
+
+        """
+        if isinstance(exc, DjangoValidationError):
+            if hasattr(exc, 'error_dict'):
+                detail = exc.message_dict
+            else:
+                detail = exc.messages
+            exc = exceptions.ValidationError(detail)
+        return super().handle_exception(exc)
 
     def get_serializer_class(self):
         """Return the serializer class."""
